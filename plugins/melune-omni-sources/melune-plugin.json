@@ -1,0 +1,31 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-omni-sources",
+  "name": "全源融合引擎 · Omni",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "sparkles",
+  "featured": true,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "十一大平台聚合直搜 · 自定义优先级瀑布流解灰 · 万能链接解析与本地全源歌单",
+  "description": "将网易云、QQ、波点、咪咕、酷我、映匣、B站、YouTube Music、汽水、Apple Music 与 Spotify 十一大引擎融合为单一离线插件：接入弥音主搜索栏、按自定义优先级瀑布流解灰出流、万能链接识别与本地全源歌单收藏。",
+  "entry": "index.js",
+  "sha256": "dae82727bccc9ff7474aa777be6b8b369652e8600d508281ab808c9b08812079",
+  "minAppVersion": "2.8.7-beta.7",
+  "permissions": [
+    "network",
+    "storage",
+    "audio.resolver",
+    "player.control",
+    "local.playlist",
+    "ui.panel"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-youtube-video",
+  "name": "YouTube 全站音轨",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension · adapted from Coda YouTube plugin",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "brand-youtube",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "YouTube 全站歌曲 / MV / 演唱会 / 公开播放列表 · 严格 M4A/AAC 四端直解",
+  "description": "参考 Coda YouTube 1.3.30 插件：免登录支持 YouTube 全站搜索（含官方 MV、演唱会现场、翻唱、动漫原声），支持粘贴公开播放列表链接一键解析并存为弥音本地歌单；取流自动筛选 audio/mp4 (AAC) 直链，兼容自定义 Piped/Invidious 或本地 yt-bridge 桥接兜底。",
+  "entry": "index.js",
+  "sha256": "af593726e3ad48ec82b87cf2d786bc86e3697b9ab9c30be2d09a737572fe49b7",
+  "minAppVersion": "2.8.7-beta.5",
+  "permissions": [
+    "network",
+    "storage",
+    "audio.resolver",
+    "player.control",
+    "local.playlist",
+    "ui.panel"
+  ]
+}

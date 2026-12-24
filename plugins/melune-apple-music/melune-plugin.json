@@ -1,0 +1,30 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-apple-music",
+  "name": "Apple Music 换区源",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension · adapted from Coda Apple Music plugin",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "brand-apple",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "国/港/台/日/美/英多区服秒切 · Apple Music 榜单与全库搜索 · 跨源精准出声",
+  "description": "参考 Coda Apple Music 换区版插件设计：免登录支持中国大陆、中国香港、中国台湾、日本、美国、英国六大区服切换，直读 Apple Music 官方热门单曲榜、新专与 iTunes/Catalog 全库曲目，一键存入弥音本地歌单并自动按同一录音联动已安装音源播放（绝不使用 30 秒试听）。",
+  "entry": "index.js",
+  "sha256": "75804e6a27a85c31b694d5cb2383cb446a59caba8ead2756ac8f9bb34404648b",
+  "minAppVersion": "2.8.7-beta.5",
+  "permissions": [
+    "network",
+    "storage",
+    "player.control",
+    "local.playlist",
+    "ui.panel"
+  ]
+}

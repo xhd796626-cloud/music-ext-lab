@@ -1,0 +1,30 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-radio-ambience",
+  "name": "全球电台与专注白噪音",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "radio",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "全球免费高清音乐电台（Lo-Fi / Jazz / Classical / J-Pop / 华语）· 一键直听与收藏",
+  "description": "接入完全开源免费的 Radio Browser 全球电台目录：免登录、零广告直听全球高质量网络音乐电台（Lo-Fi 专注、爵士、古典、日系动漫、华语怀旧与白噪音自然声流），支持按流派筛选、关键词搜索并保存常听电台到本地混合歌单。",
+  "entry": "index.js",
+  "sha256": "247589ad29fb62fbc446db791b8cb48758df2d2505e3bb1f9ea51e054233b580",
+  "minAppVersion": "2.8.7-beta.5",
+  "permissions": [
+    "network",
+    "storage",
+    "player.control",
+    "local.playlist",
+    "ui.panel"
+  ]
+}

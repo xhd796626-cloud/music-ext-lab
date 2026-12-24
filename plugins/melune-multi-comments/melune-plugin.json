@@ -1,0 +1,29 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-multi-comments",
+  "name": "多平台热评聚合",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension",
+  "license": "MIT",
+  "category": "utility",
+  "icon": "message-circle",
+  "featured": false,
+  "presentation": "sheet",
+  "entrySurface": "none",
+  "tagline": "一首歌一键切换看网易云 / QQ 音乐 / 波点 / 酷我各平台高赞热评",
+  "description": "受 Coda 多平台评论栏启发：自动跟随当前正在播放的歌曲，无需登录即可一键切换浏览网易云音乐、QQ 音乐、波点音乐等跨平台精彩热评，并支持一键复制金句评论。",
+  "entry": "index.js",
+  "sha256": "bb7eb61727699494cf747c645a1a7fee2f89f233c82cead1f8ea71da13a45e9b",
+  "minAppVersion": "2.8.7-beta.5",
+  "permissions": [
+    "network",
+    "storage",
+    "player.control",
+    "ui.panel"
+  ]
+}

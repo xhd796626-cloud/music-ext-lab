@@ -1,0 +1,31 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-youtube-music",
+  "name": "YouTube 音源",
+  "version": "1.1.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "music",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "免登录直搜全球曲库与灰歌兜底 · 严格 M4A/AAC · 一键存弥音本地歌单",
+  "description": "面向欧美新专、日韩原盘、ACG、Live 现场与全网灰歌兜底的轻量音源工作台：同步 2026 InnerTube 客户端版本，免登录检索与公开歌单读取并支持一键存入弥音本地全源歌单，严格挑选 audio/mp4 (AAC 128k/256k) 音频流确保四端原生直解。",
+  "entry": "index.js",
+  "sha256": "ebdeaf0416e50e01582729290ee5f879b56d7c4e14641063d790e217c745b526",
+  "minAppVersion": "2.8.5",
+  "permissions": [
+    "network",
+    "storage",
+    "local.playlist",
+    "audio.resolver",
+    "player.control",
+    "ui.panel"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-bilibili-audio",
+  "name": "B站音源",
+  "version": "1.1.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "wave-sine",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "免代理无广告提取高码率 DASH 音轨 · 多P分集/收藏夹一键存弥音本地歌单",
+  "description": "免代理直连 B 站音乐区排行榜、全站音频检索、BV/b23 多 P 演唱会展开与公开收藏夹播放，支持一键写入弥音本地全源歌单；自动完成 Wbi 签名与 buvid3 初始化，优先提取 DASH 192k AAC (M4A) 及可选 Hi-Res FLAC 原音轨。",
+  "entry": "index.js",
+  "sha256": "b0aa5a532e8c56118732445a19452cea5012525cd1ccfb427be1b6944ee4560d",
+  "minAppVersion": "2.8.5",
+  "permissions": [
+    "network",
+    "storage",
+    "local.playlist",
+    "audio.resolver",
+    "player.control",
+    "ui.panel"
+  ]
+}

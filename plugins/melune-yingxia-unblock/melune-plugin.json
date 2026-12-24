@@ -1,0 +1,29 @@
+{
+  "protocol": "melune-ext/v1",
+  "id": "melune-yingxia-unblock",
+  "name": "映匣六通道换源",
+  "version": "1.0.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Community Extension · adapted from Aloha / Coda Yingxia 2.4.0",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "sparkles",
+  "featured": false,
+  "presentation": "sheet",
+  "entrySurface": "none",
+  "tagline": "六通道跨源聚合解灰 · 先认同一录音再按咪咕/念心/VKeys/GD/星海/HYW 取流",
+  "description": "移植自 Coda 映匣 2.4.0：动态拉取 tvbox 通道表与顺序，对任意平台歌曲先按歌名+歌手+时长跨 QQ/网易/酷我/咪咕精准匹配同一录音，再按通道优先级自动取无损/高品直链，支持单独禁用通道与填 HYW 密钥。",
+  "entry": "index.js",
+  "sha256": "cee9ecd975f0b63a914358b9072bba951bd12bfa2cf88a3df73a115f1fa0a8ab",
+  "minAppVersion": "2.8.7-beta.5",
+  "permissions": [
+    "network",
+    "storage",
+    "audio.resolver",
+    "ui.panel"
+  ]
+}

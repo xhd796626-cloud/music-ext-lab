@@ -10,7 +10,7 @@
   ],
   "author": "Community Extension · adapted from Coda YouTube plugin",
   "license": "MIT",
-  "category": "audio",
+  "category": "lyrics",
   "icon": "brand-youtube",
   "featured": false,
   "presentation": "page",

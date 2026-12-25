@@ -2,7 +2,7 @@
   "protocol": "melune-ext/v1",
   "id": "melune-omni-sources",
   "name": "全源融合引擎 · Omni",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "platforms": [
     "android",
     "ios",
@@ -15,10 +15,10 @@
   "featured": true,
   "presentation": "page",
   "entrySurface": "library",
-  "tagline": "十一大平台聚合直搜 · Apple Music 级海报热榜与链接解析 · 优先级矩阵诊断与官方网页登录",
-  "description": "将网易云、QQ、波点、咪咕、酷我、映匣、B站、YouTube Music、汽水、Apple Music 与 Spotify 十一大引擎融合为旗舰全源插件：跨平台真实封面海报热榜、万能链接解析、主搜索栏聚合直搜、11 引擎优先级矩阵与一键连通性诊断、网易云/QQ 官方网页安全登录与本地全源歌单收藏。",
+  "tagline": "独立音源工作区 · 十一大平台聚合直搜与 YouTube MV/歌单 · 原生扫码与七平台官方网页登录",
+  "description": "v2.1.0 全源旗舰升级：原生接入宿主独立音源工作区（全源聚合 / 网易云 / QQ 音乐 / B站音频）、吸收 YouTube 全站 MV/演唱会/公开播放列表直解、全平台多方式账号中心（网易云/B站/QQ 微信应用内原生扫码 + 7 平台官方网页登录 + 跨平台云歌单同步）与极简唱片墙界面。",
   "entry": "index.js",
-  "sha256": "30ad95c2bd7808ec7e988ac6fc7831c6ba0b29c247b827def48f4cc0c0cd23b2",
+  "sha256": "eb7117c470c8696f65bb39ed06066301e18edd4e9fa64ecaca0e5e68792673e7",
   "minAppVersion": "2.8.7-beta.7",
   "permissions": [
     "network",

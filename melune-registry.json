@@ -11,7 +11,7 @@
       "protocol": "melune-ext/v1",
       "id": "melune-omni-sources",
       "name": "全源融合引擎 · Omni",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "platforms": [
         "android",
         "ios",
@@ -24,10 +24,10 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "独立音源工作区 · 十一大平台聚合直搜与 YouTube MV/歌单 · 原生扫码与七平台官方网页登录",
-      "description": "v2.1.0 全源旗舰升级：原生接入宿主独立音源工作区（全源聚合 / 网易云 / QQ 音乐 / B站音频）、吸收 YouTube 全站 MV/演唱会/公开播放列表直解、全平台多方式账号中心（网易云/B站/QQ 微信应用内原生扫码 + 7 平台官方网页登录 + 跨平台云歌单同步）与极简唱片墙界面。",
+      "tagline": "独立音源工作区 · 十一大平台聚合直搜与汽水短链直解 · 原生扫码与七平台官方网页登录",
+      "description": "v2.2.0 稳定性与体验升级：修复独立音源工作区账号登录/扫码跳转（openSelfPanel）、严格拦截网易云与 QQ 非 VIP 试听片段以避免错误播放 30 秒试听、完整修复汽水音乐短链歌单导入与高清封面组装、重构抖音/汽水与 B 站/酷我/咪咕移动及桌面官方网页登录页，并打磨四栏极简账号中心体验。",
       "entry": "index.js",
-      "sha256": "eb7117c470c8696f65bb39ed06066301e18edd4e9fa64ecaca0e5e68792673e7",
+      "sha256": "e7e1134ef68515c06ab79c26173b7a8156db2740b7f1f312938940a8ae872c8e",
       "minAppVersion": "2.8.7-beta.7",
       "permissions": [
         "network",

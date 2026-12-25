@@ -1,4 +1,4 @@
-// melune-omni-sources v2.1.0 (melune-ext/v1, strict ES2019)
+// melune-omni-sources v2.2.0 (melune-ext/v1, strict ES2019)
 // Flagship 11-platform music source, Source Workspace provider, multi-method login center & waterfall resolver.
 // Strictly ES2019: zero optional chaining, zero nullish coalescing, zero Unicode property escapes.
 
@@ -576,12 +576,13 @@ module.exports = defineMelunePlugin({
       return list.map(mapNcmSong);
     }
 
-    async function resolveNetease(ncmId, quality) {
+    async function resolveNetease(ncmId, quality, expectedDurationSec) {
       var levels = (prefs.preferLossless && (quality === 'flac' || quality === 'high'))
         ? ['lossless', 'exhigh', 'standard']
         : quality === '128'
           ? ['standard']
           : ['exhigh', 'standard'];
+      var expDur = Number(expectedDurationSec || 0);
       for (var i = 0; i < levels.length; i += 1) {
         try {
           var json = await eapiPost('/api/song/enhance/player/url/v1', {
@@ -590,13 +591,29 @@ module.exports = defineMelunePlugin({
             encodeType: 'flac'
           });
           var item = json && Array.isArray(json.data) ? json.data[0] : null;
-          var rawUrl = String((item && item.url) || '').trim();
-          if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-            if (item && item.freeTrialInfo && !extractMusicU(auth.neteaseMusicU)) continue;
-            var cleanUrl = normalizeHttps(rawUrl).replace(/^https:\/\/m([78])\.music\.126\.net\//i, 'https://m$101.music.126.net/');
-            var q = levels[i] === 'lossless' || /\.flac/i.test(cleanUrl) ? 'flac' : levels[i] === 'exhigh' ? '320' : '128';
-            return { url: cleanUrl, quality: q, sourcePlatform: 'netease', sourceTag: '全源 · 网易云 ' + (q === 'flac' ? 'FLAC' : q + 'k') };
+          if (!item) continue;
+          if (item.code && Number(item.code) !== 200) continue;
+          var rawUrl = String(item.url || '').trim();
+          if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) continue;
+          // Always reject VIP/paid trial snippets regardless of login state so host falls through cleanly
+          if (item.freeTrialInfo) continue;
+          var itemTimeMs = Number(item.time || 0);
+          var itemFee = Number(item.fee || 0);
+          if (itemTimeMs > 0 && itemTimeMs <= 45000) {
+            if (expDur > 75 || itemFee === 1 || itemFee === 4) continue;
           }
+          var cleanUrl = normalizeHttps(rawUrl).replace(/^https:\/\/m([78])\.music\.126\.net\//i, 'https://m$101.music.126.net/');
+          var itemBr = Number(item.br || 0);
+          var itemLevel = String(item.level || '').toLowerCase();
+          var isFlac = /\.flac(\?|$)/i.test(cleanUrl) || itemLevel === 'lossless' || itemLevel === 'hires' || itemBr >= 700000;
+          var q = isFlac ? 'flac' : (itemBr >= 256000 || itemLevel === 'exhigh' ? '320' : '128');
+          return {
+            url: cleanUrl,
+            quality: q,
+            sourcePlatform: 'netease',
+            sourceTag: '全源 · 网易云 ' + (q === 'flac' ? 'FLAC' : q + 'k'),
+            durationMs: itemTimeMs > 0 ? itemTimeMs : undefined
+          };
         } catch (e) {}
       }
       return null;
@@ -788,7 +805,24 @@ module.exports = defineMelunePlugin({
       return list.map(mapQqSong).filter(Boolean);
     }
 
-    async function resolveQq(qqMid, mediaMid, quality) {
+    function isQqTrialOrInvalidUrl(info, purl) {
+      if (!info || !purl) return true;
+      var code = Number(info.result || 0);
+      if (code !== 0 && code !== 200) return true;
+      if (info.is_try === 1 || info.is_try === true || Number(info.is_try || 0) === 1) return true;
+      if (info.isTry === 1 || info.isTry === true) return true;
+      var fn = String(info.filename || '').trim();
+      var opi30 = String(info.opi30surl || '').trim();
+      if (opi30 && purl === opi30) return true;
+      if (/[?&]vkey=(?:&|$)/i.test(purl)) return true;
+      // Reject QQ trial prefixes (RS02...), standalone 0000 preview filenames, and explicit try/preview markers
+      if (/(?:^|\/)RS02/i.test(purl) || /^RS02/i.test(fn)) return true;
+      if (/(?:^|\/)0000[^/?#]*\.(?:mp3|m4a|flac|ogg)/i.test(purl) || /^0000/i.test(fn)) return true;
+      if (/[?&](?:is_try|try|preview)=1/i.test(purl) || /(?:^|\/)(?:try_|preview_|sample_)/i.test(purl)) return true;
+      return false;
+    }
+
+    async function resolveQq(qqMid, mediaMid, quality, expectedDurationSec) {
       var cred = parseQqCreds();
       var mMid = mediaMid || qqMid;
       var tiers = [];
@@ -827,12 +861,13 @@ module.exports = defineMelunePlugin({
           var data = json && json.req_0 && json.req_0.data;
           var info = data && Array.isArray(data.midurlinfo) ? data.midurlinfo[0] : null;
           var purl = String((info && info.purl) || '').trim();
-          if (purl) {
+          if (purl && !isQqTrialOrInvalidUrl(info, purl)) {
             var sip = (data && Array.isArray(data.sip) && data.sip[0] && /^https?:\/\//i.test(data.sip[0]))
               ? normalizeHttps(data.sip[0])
               : cdnHosts[0];
             var fullUrl = /^https?:\/\//i.test(purl) ? normalizeHttps(purl) : sip + purl;
-            return { url: fullUrl, quality: tiers[i].q, sourcePlatform: 'qq', sourceTag: '全源 · QQ ' + (tiers[i].q === 'flac' ? 'FLAC' : tiers[i].q + 'k') };
+            var actualQ = /\.flac(\?|$)/i.test(fullUrl) ? 'flac' : tiers[i].q;
+            return { url: fullUrl, quality: actualQ, sourcePlatform: 'qq', sourceTag: '全源 · QQ ' + (actualQ === 'flac' ? 'FLAC' : actualQ + 'k') };
           }
         } catch (e) {}
       }
@@ -1243,10 +1278,11 @@ module.exports = defineMelunePlugin({
       return yingxiaBundle;
     }
 
-    async function resolveViaYingxia(platform, trackId, quality) {
+    async function resolveViaYingxia(platform, trackId, quality, expectedDurationSec) {
       var bundle = await loadYingxiaBundle().catch(function () { return null; });
       if (!bundle) return null;
       var q = quality === '128' ? 'standard' : quality === '320' ? 'high' : 'lossless';
+      var expDur = Number(expectedDurationSec || 0);
       for (var i = 0; i < bundle.order.length; i += 1) {
         var pair = bundle.order[i];
         if (!pair || pair[0] !== platform || !pair[1]) continue;
@@ -1287,8 +1323,19 @@ module.exports = defineMelunePlugin({
             }
           }
           if (result && result.url && /^https?:\/\//i.test(result.url)) {
-            var isFlac = /\.flac(\?|$)/i.test(result.url);
-            return { url: normalizeHttps(result.url), quality: isFlac ? 'flac' : '320', sourcePlatform: platform, sourceTag: '全源 · 映匣(' + ch + ')' };
+            var resUrl = String(result.url).trim();
+            var resTimeMs = Number(result.time || result.durationMs || 0);
+            if (result.freeTrialInfo || result.is_try === 1 || result.isTrial === true) continue;
+            if (/(?:^|\/)RS02/i.test(resUrl) || /[?&](?:is_try|try|preview|freeTrial)=1/i.test(resUrl)) continue;
+            if (expDur > 75 && resTimeMs > 0 && resTimeMs <= 45000) continue;
+            var isFlac = /\.flac(\?|$)/i.test(resUrl);
+            return {
+              url: normalizeHttps(resUrl),
+              quality: isFlac ? 'flac' : '320',
+              sourcePlatform: platform,
+              sourceTag: '全源 · 映匣(' + ch + ')',
+              durationMs: resTimeMs > 0 ? resTimeMs : undefined
+            };
           }
         } finally {
           if (typeof globalThis !== 'undefined') globalThis.req = prevReq;
@@ -1802,53 +1849,183 @@ module.exports = defineMelunePlugin({
       return null;
     }
 
-    async function fetchQishuiShare(rawInput) {
-      var targetUrl = rawInput;
-      var hdrs = { 'User-Agent': MOBILE_UA };
-      if (auth.qishuiCookie) hdrs.Cookie = auth.qishuiCookie;
-      var shortM = /https?:\/\/qishui\.douyin\.com\/s\/[A-Za-z0-9]+/i.exec(rawInput);
-      if (shortM) {
-        var hop = await ctx.http.request({ url: shortM[0], method: 'GET', headers: hdrs, timeoutMs: 9000 });
-        targetUrl = (hop && hop.url) || rawInput;
+    function pickQishuiCoverUrl(obj) {
+      if (!obj) return '';
+      if (typeof obj === 'string') return normalizeHttps(obj);
+      var urls = Array.isArray(obj.urls) ? obj.urls : (Array.isArray(obj.url_list) ? obj.url_list : []);
+      var uri = String(obj.uri || '').trim();
+      if (urls.length) {
+        var prefix = String(urls[0] || '').trim();
+        if (prefix && uri && prefix.indexOf(uri) === -1) {
+          return normalizeHttps(prefix + uri + '~c5_720x720.jpeg');
+        }
+        return normalizeHttps(prefix);
       }
-      var plM = /playlist_id=(\d+)/i.exec(targetUrl);
-      if (plM) {
-        var h5 = await ctx.http.request({ url: 'https://music.douyin.com/qishui/share/playlist?playlist_id=' + plM[1], method: 'GET', headers: hdrs, timeoutMs: 10000 });
-        var rd = extractBalancedJson(h5 && h5.body, '_ROUTER_DATA');
-        var loader = (rd && rd.loaderData) || {};
-        var page = loader.playlist_page || loader.playlist || {};
-        var list = page.audioWithLyricsOptionList || page.medias || page.trackList || [];
-        var tracks = list.map(function (raw, idx) {
-          var t = raw.track || (raw.entity && raw.entity.track) || raw;
-          var arts = Array.isArray(t.artists) ? t.artists.map(function (a) { return a && a.name; }).filter(Boolean).join(' / ') : '';
-          var cUrl = (t.album && t.album.url_cover && Array.isArray(t.album.url_cover.urls) && t.album.url_cover.urls[0]) || '';
-          return makeOmniTrack('qishui', String(t.id || plM[1] + '_' + idx), {
-            title: t.name || t.title || '汽水曲目',
-            artist: arts || '汽水音乐人',
-            album: (t.album && t.album.name) || '',
-            coverUrl: cUrl,
-            duration: Math.round(Number(t.duration || 0) / (Number(t.duration || 0) > 10000 ? 1000 : 1))
-          });
-        });
-        var plCover = (page.playlistInfo && page.playlistInfo.url_cover && Array.isArray(page.playlistInfo.url_cover.urls) && page.playlistInfo.url_cover.urls[0]) || (tracks[0] && tracks[0].coverUrl) || '';
-        return { title: (page.playlistInfo && page.playlistInfo.title) || '汽水分享歌单', coverUrl: normalizeHttps(plCover), tracks: tracks };
+      return '';
+    }
+
+    function pickNonEmptyList(candidates) {
+      for (var i = 0; i < candidates.length; i += 1) {
+        if (Array.isArray(candidates[i]) && candidates[i].length > 0) return candidates[i];
       }
-      var trM = /track_id=(\d+)/i.exec(targetUrl);
-      if (trM) {
-        var seo = await ctx.http.request({ url: 'https://beta-luna.douyin.com/luna/h5/seo_track?track_id=' + trM[1], method: 'GET', headers: hdrs, timeoutMs: 9000 });
-        var sj = JSON.parse((seo && seo.body) || '{}');
-        var tr = sj && (sj.track || (sj.seo_track && sj.seo_track.track));
-        if (tr) {
-          var a2 = Array.isArray(tr.artists) ? tr.artists.map(function (a) { return a && a.name; }).filter(Boolean).join(' / ') : '';
-          var c2 = (tr.album && tr.album.url_cover && Array.isArray(tr.album.url_cover.urls) && tr.album.url_cover.urls[0]) || '';
-          return {
-            title: tr.name || '汽水单曲',
-            coverUrl: normalizeHttps(c2),
-            tracks: [makeOmniTrack('qishui', trM[1], { title: tr.name, artist: a2 || '汽水音乐人', album: (tr.album && tr.album.name) || '', coverUrl: c2 })]
-          };
+      return [];
+    }
+
+    function findQishuiPageData(rd) {
+      var loader = (rd && rd.loaderData) || {};
+      if (loader.playlist_page) return loader.playlist_page;
+      if (loader.playlist) return loader.playlist;
+      var keys = Object.keys(loader);
+      for (var i = 0; i < keys.length; i += 1) {
+        var v = loader[keys[i]];
+        if (v && typeof v === 'object' && (v.playlistInfo || v.playlist_info || v.medias || v.trackList || v.track_list || v.audioWithLyricsOptionList)) {
+          return v;
         }
       }
-      return null;
+      return {};
+    }
+
+    function parseQishuiPlaylistRouterData(rd, fallbackId) {
+      var page = findQishuiPageData(rd);
+      var info = page.playlistInfo || page.playlist_info || page.playlist || {};
+      var list = pickNonEmptyList([
+        page.medias,
+        page.audioWithLyricsOptionList,
+        page.trackList,
+        page.track_list,
+        info.tracks,
+        info.trackList,
+        info.medias
+      ]);
+      var tracks = [];
+      for (var i = 0; i < list.length; i += 1) {
+        var raw = list[i];
+        if (!raw) continue;
+        var t = raw.track || (raw.entity && raw.entity.track) || raw;
+        var title = String(t.name || t.title || raw.name || raw.title || '').trim();
+        if (!title) continue;
+        var arts = Array.isArray(t.artists)
+          ? t.artists.map(function (a) { return a && (a.name || a.title); }).filter(Boolean).join(' / ')
+          : String(t.artist || '');
+        var cUrl = pickQishuiCoverUrl((t.album && t.album.url_cover) || t.url_cover || t.cover || raw.coverUrl);
+        var rawDur = Number(t.duration || t.duration_ms || 0);
+        var durSec = rawDur > 10000 ? Math.round(rawDur / 1000) : Math.round(rawDur);
+        tracks.push(makeOmniTrack('qishui', String(t.id || t.track_id || (fallbackId + '_' + i)), {
+          title: title,
+          artist: arts || '汽水音乐人',
+          album: (t.album && (t.album.name || t.album.title)) || t.albumName || '',
+          coverUrl: cUrl,
+          duration: durSec
+        }));
+      }
+      var plCover = pickQishuiCoverUrl(info.url_cover || info.cover) || (tracks[0] && tracks[0].coverUrl) || '';
+      return {
+        id: String(info.id || fallbackId || ''),
+        title: String(info.title || info.name || info.public_title || '汽水分享歌单'),
+        coverUrl: plCover,
+        tracks: tracks
+      };
+    }
+
+    async function fetchQishuiShare(rawInput) {
+      var text = String(rawInput || '').trim();
+      var hdrs = {
+        'User-Agent': MOBILE_UA,
+        Accept: 'text/html,application/xhtml+xml,*/*',
+        'Accept-Language': 'zh-CN,zh;q=0.9'
+      };
+      if (auth.qishuiCookie) hdrs.Cookie = auth.qishuiCookie;
+
+      var searchBlob = text;
+      var directRouterData = null;
+
+      var shortM = /https?:\/\/(?:qishui\.douyin\.com|luna\.douyin\.com|v\.douyin\.com)\/[^\s"'<>，。！？）】》]+/i.exec(text);
+      if (shortM && !/(?:playlist_id|track_id)=\d+/i.test(shortM[0])) {
+        var hop = await ctx.http.request({ url: shortM[0], method: 'GET', headers: hdrs, timeoutMs: 10000 });
+        var hopLoc = (hop && hop.headers && (hop.headers.location || hop.headers.Location)) || '';
+        var hopUrl = (hop && (hop.url || hop.finalUrl)) || '';
+        var hopBody = String((hop && hop.body) || '');
+        searchBlob = [text, hopUrl, hopLoc, hopBody.slice(0, 60000)].join('\n');
+        var hopRd = extractBalancedJson(hopBody, '_ROUTER_DATA');
+        if (hopRd && hopRd.loaderData) {
+          directRouterData = hopRd;
+          var hopPage = findQishuiPageData(hopRd);
+          var hopInfo = hopPage.playlistInfo || hopPage.playlist_info || hopPage.playlist || {};
+          if (hopInfo && hopInfo.id) searchBlob += '\nplaylist_id=' + hopInfo.id;
+        }
+      }
+
+      if (directRouterData) {
+        var directParsed = parseQishuiPlaylistRouterData(directRouterData, 'qishui');
+        if (directParsed.tracks.length) return directParsed;
+      }
+
+      var plM = /playlist_id=(\d+)/i.exec(searchBlob) || /\/playlist\/(\d+)/i.exec(searchBlob);
+      if (plM && plM[1]) {
+        var h5 = await ctx.http.request({
+          url: 'https://music.douyin.com/qishui/share/playlist?playlist_id=' + encodeURIComponent(plM[1]),
+          method: 'GET',
+          headers: hdrs,
+          timeoutMs: 10000
+        });
+        if (!h5 || (h5.status && (h5.status < 200 || h5.status >= 400))) {
+          throw new Error('汽水歌单页请求异常（HTTP ' + ((h5 && h5.status) || 0) + '）');
+        }
+        var rd = extractBalancedJson(h5.body, '_ROUTER_DATA');
+        if (!rd) {
+          throw new Error('未能从汽水分享页提取 _ROUTER_DATA，请稍后重试');
+        }
+        var parsedPl = parseQishuiPlaylistRouterData(rd, plM[1]);
+        if (!parsedPl.tracks.length) {
+          throw new Error('歌单曲目为空（请确认歌单已设为公开）');
+        }
+        return parsedPl;
+      }
+
+      var trM = /track_id=(\d+)/i.exec(searchBlob) || /\/track\/(\d+)/i.exec(searchBlob);
+      if (trM && trM[1]) {
+        var seo = await ctx.http.request({
+          url: 'https://beta-luna.douyin.com/luna/h5/seo_track?track_id=' + encodeURIComponent(trM[1]),
+          method: 'GET',
+          headers: hdrs,
+          timeoutMs: 9000
+        }).catch(function () { return null; });
+        var sj = null;
+        try { sj = seo && seo.body ? JSON.parse(seo.body) : null; } catch (e) { sj = null; }
+        var tr = sj && (sj.track || (sj.seo_track && sj.seo_track.track));
+        if (!tr) {
+          var th5 = await ctx.http.request({
+            url: 'https://music.douyin.com/qishui/share/track?track_id=' + encodeURIComponent(trM[1]),
+            method: 'GET',
+            headers: hdrs,
+            timeoutMs: 9000
+          }).catch(function () { return null; });
+          var trd = extractBalancedJson(th5 && th5.body, '_ROUTER_DATA');
+          var tLoader = (trd && trd.loaderData) || {};
+          var tPage = tLoader.track_page || {};
+          tr = tPage.track || (tPage.audioWithLyricsOption && tPage.audioWithLyricsOption.track) || null;
+        }
+        if (tr && (tr.name || tr.title)) {
+          var a2 = Array.isArray(tr.artists) ? tr.artists.map(function (a) { return a && (a.name || a.title); }).filter(Boolean).join(' / ') : '';
+          var c2 = pickQishuiCoverUrl((tr.album && tr.album.url_cover) || tr.url_cover || tr.cover);
+          var rawDur2 = Number(tr.duration || tr.duration_ms || 0);
+          var dur2 = rawDur2 > 10000 ? Math.round(rawDur2 / 1000) : Math.round(rawDur2);
+          return {
+            title: tr.name || tr.title || '汽水单曲',
+            coverUrl: c2,
+            tracks: [makeOmniTrack('qishui', trM[1], {
+              title: tr.name || tr.title,
+              artist: a2 || '汽水音乐人',
+              album: (tr.album && (tr.album.name || tr.album.title)) || '',
+              coverUrl: c2,
+              duration: dur2
+            })]
+          };
+        }
+        throw new Error('未能提取该汽水单曲信息');
+      }
+
+      throw new Error('短链未能解析出 playlist_id 或 track_id，请重新在汽水音乐复制分享链接');
     }
 
     // ==================== 11. SPOTIFY PUBLIC EMBED PARSER ====================
@@ -2089,6 +2266,21 @@ module.exports = defineMelunePlugin({
     }
 
     // ==================== ALL-PLATFORM MULTI-METHOD LOGIN CENTER ====================
+    function isDesktopEnv() {
+      if (!ctx.env) return false;
+      if (typeof ctx.env.isDesktop === 'boolean') return ctx.env.isDesktop;
+      var p = String(ctx.env.platform || '').toLowerCase();
+      return p === 'desktop' || p === 'windows' || p === 'macos' || p === 'linux' || p === 'win32' || p === 'darwin';
+    }
+
+    function openOmniPanel() {
+      if (ctx.ui && typeof ctx.ui.openSelfPanel === 'function') {
+        ctx.ui.openSelfPanel();
+      } else if (ctx.ui && typeof ctx.ui.openPanel === 'function') {
+        ctx.ui.openPanel();
+      }
+    }
+
     function getWebLoginFn() {
       if (ctx.webAuth && typeof ctx.webAuth.openLogin === 'function') {
         return function (opts) { return ctx.webAuth.openLogin(opts); };
@@ -2214,6 +2406,7 @@ module.exports = defineMelunePlugin({
                 auth.neteaseNickname = '';
                 auth.neteaseVip = false;
                 streamCache = {};
+                wsFeedCache = {};
                 await saveAuth();
                 stopQrSession(true);
                 await syncNeteaseProfileAndPlaylists();
@@ -2249,9 +2442,9 @@ module.exports = defineMelunePlugin({
       ctx.ui.refreshPanel();
       try {
         var res = await openWeb({
-          url: 'https://music.163.com/',
+          url: 'https://music.163.com/#/login',
           title: '网易云音乐官方网页登录',
-          cookieUrls: ['https://music.163.com/', 'https://interface.music.163.com/', 'https://163.com/'],
+          cookieUrls: ['https://music.163.com/', 'https://interface.music.163.com/', 'https://y.music.163.com/', 'https://163.com/'],
           requiredCookieGroups: [['MUSIC_U']],
           userAgent: DESKTOP_UA,
           clearExistingCookies: true
@@ -2269,6 +2462,7 @@ module.exports = defineMelunePlugin({
         auth.neteaseNickname = '';
         auth.neteaseVip = false;
         streamCache = {};
+        wsFeedCache = {};
         await saveAuth();
         await syncNeteaseProfileAndPlaylists();
         ctx.ui.haptic('success');
@@ -2353,6 +2547,7 @@ module.exports = defineMelunePlugin({
                 auth.biliSessdata = sessdata;
                 if (mid) auth.biliMid = mid;
                 streamCache = {};
+                wsFeedCache = {};
                 await saveAuth();
                 stopQrSession(true);
                 await syncBiliProfileAndFavorites();
@@ -2387,12 +2582,13 @@ module.exports = defineMelunePlugin({
       webLoginBusy = 'bilibili';
       ctx.ui.refreshPanel();
       try {
+        var desktop = isDesktopEnv();
         var res = await openWeb({
-          url: 'https://passport.bilibili.com/login',
+          url: desktop ? 'https://passport.bilibili.com/login' : 'https://passport.bilibili.com/h5-app/passport/login',
           title: 'Bilibili 官方网页登录',
-          cookieUrls: ['https://www.bilibili.com', 'https://passport.bilibili.com', 'https://api.bilibili.com'],
+          cookieUrls: ['https://www.bilibili.com', 'https://m.bilibili.com', 'https://passport.bilibili.com', 'https://api.bilibili.com'],
           requiredCookieGroups: [['SESSDATA']],
-          userAgent: DESKTOP_UA,
+          userAgent: desktop ? DESKTOP_UA : MOBILE_UA,
           clearExistingCookies: true
         });
         if (!res || !res.ok) {
@@ -2405,8 +2601,11 @@ module.exports = defineMelunePlugin({
           return;
         }
         auth.biliSessdata = sd;
+        var uidMatch = /(?:^|[;\s])DedeUserID=(\d+)/i.exec(String(res.cookie || ''));
         if (res.cookies && res.cookies.DedeUserID) auth.biliMid = String(res.cookies.DedeUserID);
+        else if (uidMatch && uidMatch[1]) auth.biliMid = uidMatch[1];
         streamCache = {};
+        wsFeedCache = {};
         await saveAuth();
         await syncBiliProfileAndFavorites();
         ctx.ui.haptic('success');
@@ -2465,6 +2664,7 @@ module.exports = defineMelunePlugin({
       auth.qqNickname = String(d.nick || d.nickname || (isWx ? '微信 QQ 音乐用户' : 'QQ ' + uin)).trim();
       auth.qqAvatar = normalizeHttps(d.headpic || d.avatar || '');
       streamCache = {};
+      wsFeedCache = {};
       await saveAuth();
       stopQrSession(true);
       await syncQqProfileAndPlaylists();
@@ -2773,6 +2973,7 @@ module.exports = defineMelunePlugin({
         auth.qqCookie = composed;
         auth.qqNickname = lt === 1 ? '微信 QQ 音乐用户' : ('QQ ' + rawUin);
         streamCache = {};
+        wsFeedCache = {};
         await saveAuth();
         await syncQqProfileAndPlaylists();
         ctx.ui.haptic('success');
@@ -2794,12 +2995,13 @@ module.exports = defineMelunePlugin({
       webLoginBusy = 'qishui';
       ctx.ui.refreshPanel();
       try {
+        var desktop = isDesktopEnv();
         var res = await openWeb({
-          url: 'https://music.douyin.com/',
-          title: '汽水音乐官方网页登录',
-          cookieUrls: ['https://music.douyin.com', 'https://www.douyin.com'],
-          requiredCookieGroups: [['sessionid'], ['sessionid_ss'], ['passport_csrf_token']],
-          userAgent: DESKTOP_UA,
+          url: 'https://sso.douyin.com/',
+          title: '抖音 / 汽水音乐官方登录',
+          cookieUrls: ['https://www.douyin.com', 'https://sso.douyin.com', 'https://music.douyin.com', 'https://m.douyin.com', 'https://www.qishui.com', 'https://api.qishui.com'],
+          requiredCookieGroups: [['sessionid'], ['sessionid_ss'], ['sid_tt']],
+          userAgent: desktop ? DESKTOP_UA : MOBILE_UA,
           clearExistingCookies: true
         });
         if (!res || !res.ok) {
@@ -2835,12 +3037,13 @@ module.exports = defineMelunePlugin({
       webLoginBusy = 'kuwo';
       ctx.ui.refreshPanel();
       try {
+        var desktop = isDesktopEnv();
         var res = await openWeb({
-          url: 'https://www.kuwo.cn/',
+          url: desktop ? 'https://www.kuwo.cn/' : 'https://m.kuwo.cn/newh5app/',
           title: '酷我音乐官方网页登录',
-          cookieUrls: ['https://www.kuwo.cn'],
-          requiredCookieGroups: [['userid', 'websid'], ['kw_token']],
-          userAgent: DESKTOP_UA,
+          cookieUrls: ['https://www.kuwo.cn', 'https://m.kuwo.cn', 'https://kuwo.cn'],
+          requiredCookieGroups: [['userid', 'websid'], ['userid', 'sid'], ['userid', 'token']],
+          userAgent: desktop ? DESKTOP_UA : MOBILE_UA,
           clearExistingCookies: true
         });
         if (!res || !res.ok) {
@@ -2874,12 +3077,13 @@ module.exports = defineMelunePlugin({
       webLoginBusy = 'migu';
       ctx.ui.refreshPanel();
       try {
+        var desktop = isDesktopEnv();
         var res = await openWeb({
-          url: 'https://music.migu.cn/',
+          url: desktop ? 'https://music.migu.cn/v5/' : 'https://m.music.migu.cn/v5/',
           title: '咪咕音乐官方网页登录',
-          cookieUrls: ['https://music.migu.cn'],
-          requiredCookieGroups: [['migu_music_status'], ['SESSION']],
-          userAgent: DESKTOP_UA,
+          cookieUrls: ['https://music.migu.cn', 'https://m.music.migu.cn', 'https://passport.migu.cn'],
+          requiredCookieGroups: [['migu_music_status'], ['migu_music_uid'], ['migu_music_passid'], ['LTToken']],
+          userAgent: desktop ? DESKTOP_UA : MOBILE_UA,
           clearExistingCookies: true
         });
         if (!res || !res.ok) {
@@ -2916,12 +3120,13 @@ module.exports = defineMelunePlugin({
       webLoginBusy = 'ytm';
       ctx.ui.refreshPanel();
       try {
+        var desktop = isDesktopEnv();
         var res = await openWeb({
           url: 'https://music.youtube.com/',
           title: 'YouTube Music 官方网页登录',
-          cookieUrls: ['https://music.youtube.com', 'https://www.youtube.com'],
+          cookieUrls: ['https://music.youtube.com', 'https://www.youtube.com', 'https://m.youtube.com'],
           requiredCookieGroups: [['SAPISID'], ['__Secure-3PAPISID']],
-          userAgent: DESKTOP_UA,
+          userAgent: desktop ? DESKTOP_UA : MOBILE_UA,
           clearExistingCookies: true
         });
         if (!res || !res.ok) {
@@ -2994,10 +3199,22 @@ module.exports = defineMelunePlugin({
       return [];
     }
 
-    async function resolveSinglePlatform(plat, trackId, extra, quality) {
+    function isValidPlayableResult(res, expectedDurationSec) {
+      if (!res || !res.url || !/^https?:\/\//i.test(String(res.url))) return false;
+      var u = String(res.url).trim();
+      if (res.isTrial === true) return false;
+      if (/(?:^|\/)RS02/i.test(u) || /[?&](?:is_try|try|preview|freeTrial)=1/i.test(u)) return false;
+      var expDur = Number(expectedDurationSec || 0);
+      var durMs = Number(res.durationMs || 0);
+      if (expDur > 75 && durMs > 0 && durMs <= 45000) return false;
+      return true;
+    }
+
+    async function resolveSinglePlatform(plat, trackId, extra, quality, expectedDurationSec) {
       var ex = extra || {};
-      if (plat === 'netease') return resolveNetease(trackId, quality);
-      if (plat === 'qq') return resolveQq(ex.qqMid || trackId, ex.mediaMid || trackId, quality);
+      var expDur = Number(expectedDurationSec || 0);
+      if (plat === 'netease') return resolveNetease(trackId, quality, expDur);
+      if (plat === 'qq') return resolveQq(ex.qqMid || trackId, ex.mediaMid || trackId, quality, expDur);
       if (plat === 'bodian') return resolveBodian(ex.bodianId || trackId, ex.freeSign || '', quality);
       if (plat === 'migu') return resolveMigu(ex.miguContentId || trackId, ex.miguCopyrightId || '', quality);
       if (plat === 'kuwo') return resolveKuwo(ex.kuwoRid || trackId, quality);
@@ -3052,19 +3269,20 @@ module.exports = defineMelunePlugin({
     async function waterfallResolveSong(song, quality) {
       var cacheKey = String((song && (song.id || (song.title + '|' + song.artist))) || '') + '@' + String(quality || 'flac');
       var cached = streamCache[cacheKey];
-      if (cached && cached.url && cached.expiresAt > Date.now()) return cached;
+      var songDur = Number((song && song.duration) || 0);
+      if (cached && isValidPlayableResult(cached, songDur) && cached.expiresAt > Date.now()) return cached;
 
       var ref = parseOmniRef(song);
       if (ref && SOURCE_MAP[ref.platform] && SOURCE_MAP[ref.platform].playable && ref.platform !== 'yingxia') {
-        var direct = await resolveSinglePlatform(ref.platform, ref.trackId, ref.extra, quality).catch(function () { return null; });
-        if (direct && direct.url) {
+        var direct = await resolveSinglePlatform(ref.platform, ref.trackId, ref.extra, quality, songDur).catch(function () { return null; });
+        if (isValidPlayableResult(direct, songDur)) {
           streamCache[cacheKey] = Object.assign({}, direct, { expiresAt: Date.now() + 18 * 60 * 1000 });
           return direct;
         }
         if (isEnabled('yingxia') && (ref.platform === 'netease' || ref.platform === 'kuwo' || ref.platform === 'migu')) {
           var yxId = ref.platform === 'migu' ? (ref.extra.miguCopyrightId || ref.trackId) : ref.trackId;
-          var yxHit = await resolveViaYingxia(ref.platform, yxId, quality).catch(function () { return null; });
-          if (yxHit && yxHit.url) {
+          var yxHit = await resolveViaYingxia(ref.platform, yxId, quality, songDur).catch(function () { return null; });
+          if (isValidPlayableResult(yxHit, songDur)) {
             streamCache[cacheKey] = Object.assign({}, yxHit, { expiresAt: Date.now() + 18 * 60 * 1000 });
             return yxHit;
           }
@@ -3084,21 +3302,22 @@ module.exports = defineMelunePlugin({
         var best = null;
         var bestScore = 0;
         for (var j = 0; j < candidates.length; j += 1) {
-          var sc = scoreTrackMatch(song.title, song.artist, Number(song.duration || 0), candidates[j].title, candidates[j].artist, candidates[j].duration);
+          var sc = scoreTrackMatch(song.title, song.artist, songDur, candidates[j].title, candidates[j].artist, candidates[j].duration);
           if (sc > bestScore) { bestScore = sc; best = candidates[j]; }
         }
         if (!best || bestScore < 0.52) continue;
         var bRef = parseOmniRef(best);
         if (!bRef) continue;
-        var resolved = await resolveSinglePlatform(src.id, bRef.trackId, bRef.extra, quality).catch(function () { return null; });
-        if (resolved && resolved.url) {
+        var candDur = Number(best.duration || songDur || 0);
+        var resolved = await resolveSinglePlatform(src.id, bRef.trackId, bRef.extra, quality, candDur).catch(function () { return null; });
+        if (isValidPlayableResult(resolved, candDur)) {
           streamCache[cacheKey] = Object.assign({}, resolved, { expiresAt: Date.now() + 18 * 60 * 1000 });
           return resolved;
         }
         if (yingxiaOn && (src.id === 'netease' || src.id === 'kuwo' || src.id === 'migu')) {
           var yxTarget = src.id === 'migu' ? (bRef.extra.miguCopyrightId || bRef.trackId) : bRef.trackId;
-          var yxRes = await resolveViaYingxia(src.id, yxTarget, quality).catch(function () { return null; });
-          if (yxRes && yxRes.url) {
+          var yxRes = await resolveViaYingxia(src.id, yxTarget, quality, candDur).catch(function () { return null; });
+          if (isValidPlayableResult(yxRes, candDur)) {
             streamCache[cacheKey] = Object.assign({}, yxRes, { expiresAt: Date.now() + 18 * 60 * 1000 });
             return yxRes;
           }
@@ -3216,13 +3435,20 @@ module.exports = defineMelunePlugin({
           ctx.ui.toast('已识别 YouTube 音轨，点击即可播放');
           return;
         }
-        if (/qishui\.douyin\.com|music\.douyin\.com\/qishui/i.test(text)) {
-          var qRes = await fetchQishuiShare(text);
-          if (qRes && qRes.tracks.length) {
-            openCollectionView({ title: qRes.title, coverUrl: qRes.coverUrl, badge: '汽水分享', tone: 'teal', tracks: qRes.tracks });
-            ctx.ui.toast('已解析汽水分享，共 ' + qRes.tracks.length + ' 首');
-            return;
+        if (/qishui\.douyin\.com|music\.douyin\.com\/qishui|luna\.douyin\.com|qishui\.com/i.test(text)) {
+          try {
+            var qRes = await fetchQishuiShare(text);
+            if (qRes && qRes.tracks && qRes.tracks.length) {
+              openCollectionView({ title: qRes.title, coverUrl: qRes.coverUrl, badge: '汽水分享', tone: 'teal', tracks: qRes.tracks });
+              ctx.ui.haptic('success');
+              ctx.ui.toast('已解析汽水分享「' + qRes.title + '」，共 ' + qRes.tracks.length + ' 首');
+              return;
+            }
+            ctx.ui.toast('汽水歌单解析失败：未能读取到公开曲目', 3600);
+          } catch (qErr) {
+            ctx.ui.toast('汽水歌单解析失败：' + ((qErr && qErr.message) || '请确认分享链接有效'), 3600);
           }
+          return;
         }
         var ncmPl = /(?:music\.163\.com|163cn\.tv)[^\s]*?(?:playlist\?[^#\s]*?id=|playlist\/)(\d+)/i.exec(text);
         if (ncmPl) {
@@ -3257,7 +3483,7 @@ module.exports = defineMelunePlugin({
         return;
       }
       var clean = String(title || '全源收藏歌单').trim();
-      var created = await ctx.localPlaylists.create(clean, '来自全源融合引擎 · Omni v2.1');
+      var created = await ctx.localPlaylists.create(clean, '来自全源融合引擎 · Omni v2.2');
       if (!created || !created.id) {
         ctx.ui.toast('创建本地歌单失败');
         return;
@@ -3329,7 +3555,9 @@ module.exports = defineMelunePlugin({
         var plat = String((cand && ((cand.extra && cand.extra.omniPlatform) || cand.sourcePlatform || cand.platform)) || '');
         var tid = String((cand && ((cand.extra && cand.extra.omniTrackId) || (cand.id && cand.id.split(':')[1]))) || '');
         if (!plat || !tid) return null;
-        return resolveSinglePlatform(plat, tid, cand.extra || {}, quality);
+        var candDur = Number((cand && cand.duration) || 0);
+        var res = await resolveSinglePlatform(plat, tid, cand.extra || {}, quality, candDur);
+        return isValidPlayableResult(res, candDur) ? res : null;
       },
       async resolveFallback(song, quality) {
         if (!prefs.enableHostResolver && (!song || song.sourcePluginId !== PLUGIN_ID)) return null;
@@ -3596,7 +3824,7 @@ module.exports = defineMelunePlugin({
                 : { label: '网页登录网易云', action: 'wsLoginNetease' },
               secondaryAction: hasNcm
                 ? { label: '管理账号', action: 'wsOpenAccounts' }
-                : { label: '扫码登录', action: 'wsStartQrNetease' },
+                : { label: '网易云扫码', action: 'wsStartQrNetease' },
               playlists: mapPlaylistShelfItems(userPlaylists.netease)
             };
           }
@@ -3640,7 +3868,7 @@ module.exports = defineMelunePlugin({
                 : { label: '网页登录 B 站', action: 'wsLoginBili' },
               secondaryAction: hasBili
                 ? { label: '管理账号', action: 'wsOpenAccounts' }
-                : { label: '扫码登录', action: 'wsStartQrBili' },
+                : { label: 'B 站扫码', action: 'wsStartQrBili' },
               playlists: mapPlaylistShelfItems(userPlaylists.bilibili)
             };
           }
@@ -3702,45 +3930,45 @@ module.exports = defineMelunePlugin({
           if (action === 'wsLoginNetease') {
             if (isWebLoginAvailable()) { await startNeteaseWebLogin(); return; }
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             await startNeteaseQrLogin();
             return;
           }
           if (action === 'wsLoginQq') {
             if (isWebLoginAvailable()) { await startQqWebLogin(); return; }
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             await startQqQrLogin();
             return;
           }
           if (action === 'wsLoginBili') {
             if (isWebLoginAvailable()) { await startBiliWebLogin(); return; }
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             await startBiliQrLogin();
             return;
           }
           if (action === 'wsStartQrNetease') {
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             await startNeteaseQrLogin();
             return;
           }
           if (action === 'wsStartQrQq') {
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             await startQqQrLogin();
             return;
           }
           if (action === 'wsStartQrBili') {
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             await startBiliQrLogin();
             return;
           }
           if (action === 'wsOpenAccounts') {
             activeTab = 'accounts';
-            if (ctx.ui && typeof ctx.ui.openPanel === 'function') ctx.ui.openPanel();
+            openOmniPanel();
             ctx.ui.refreshPanel();
             return;
           }
@@ -3936,16 +4164,16 @@ module.exports = defineMelunePlugin({
               {
                 type: 'collapsible',
                 id: 'omniUniversalLinkFold',
-                title: '万能链接解析',
+                title: '万能链接导入',
                 badge: '6 平台直读',
                 defaultOpen: false,
                 blocks: [
                   {
                     type: 'text-input',
                     id: 'omniLink',
-                    label: '网易云 / QQ / 汽水 / Spotify / YouTube / B站 BV 与收藏夹',
+                    label: '汽水短链 / 网易云 / QQ / Spotify / YouTube / B站 BV 与收藏夹',
                     value: linkInput,
-                    placeholder: '粘贴任意平台歌单或单曲链接…',
+                    placeholder: '粘贴任意平台分享链接（含汽水短链、歌单或单曲）…',
                     submitLabel: parsingLink ? '解析中…' : '解析',
                     action: 'parseLink',
                     clearable: true
@@ -4062,10 +4290,31 @@ module.exports = defineMelunePlugin({
           var hasKuwo = Boolean(String(auth.kuwoCred || '').trim() || String(auth.kuwoCookie || '').trim());
           var hasMigu = Boolean(String(auth.miguCookie || '').trim());
           var hasYt = Boolean(String(auth.ytCookie || '').trim());
-          var webAuthReady = isWebLoginAvailable();
           var ytBridgeBase = String(auth.ytBridgeUrl || DEFAULT_YT_BRIDGE).trim().replace(/\/+$/, '') || DEFAULT_YT_BRIDGE;
 
+          var loggedTotal = (hasNcm ? 1 : 0) + (hasQq ? 1 : 0) + (hasBili ? 1 : 0) +
+            (hasQishui ? 1 : 0) + (hasKuwo ? 1 : 0) + (hasMigu ? 1 : 0) + (hasYt ? 1 : 0);
+          var allSyncedPls = getAllUserPlaylistsFlat();
+          var anyCoreSynced = hasNcm || hasQq || hasBili;
+
           var accSections = [tabSection];
+
+          accSections.push({
+            blocks: [
+              {
+                type: 'compact-header',
+                title: '多平台账号中心',
+                subtitle: loggedTotal > 0
+                  ? ('已连接 ' + loggedTotal + '/7 个平台' + (allSyncedPls.length ? ' · 已同步 ' + allSyncedPls.length + ' 个云歌单' : ' · 凭证已安全保存至本机'))
+                  : '支持应用内原生扫码与官方网页登录，免登录亦可畅听公开曲库',
+                badge: loggedTotal + '/7 已连',
+                tone: loggedTotal > 0 ? 'emerald' : 'indigo',
+                primaryAction: anyCoreSynced
+                  ? { label: syncingPlaylists ? '同步中…' : '同步全部歌单', action: 'syncAllPlaylists', loading: syncingPlaylists }
+                  : undefined
+              }
+            ]
+          });
 
           // Live QR Card right at the top whenever a QR login session is active
           if (qrSession.active) {
@@ -4118,8 +4367,8 @@ module.exports = defineMelunePlugin({
             type: 'compact-header',
             title: hasNcm ? (auth.neteaseNickname || '网易云音乐用户') : '网易云音乐',
             subtitle: hasNcm
-              ? ('已同步 ' + userPlaylists.netease.length + ' 个云歌单 · 支持无损 FLAC 直连')
-              : '支持应用内原生扫码与官方网页登录（SMS / 微信 / QQ / 密码）',
+              ? ('已同步 ' + userPlaylists.netease.length + ' 个云歌单 · ' + (auth.neteaseVip ? '黑胶 VIP 无损直连' : '已连接个人曲库'))
+              : '支持应用内扫码与官方网页登录（手机号 / 微信 / QQ）',
             coverUrl: hasNcm && auth.neteaseAvatar ? auth.neteaseAvatar : undefined,
             badge: hasNcm ? (auth.neteaseVip ? '黑胶 VIP' : '已登录') : '未登录',
             tone: 'rose',
@@ -4128,7 +4377,7 @@ module.exports = defineMelunePlugin({
               : { label: '扫码登录', action: 'qrLoginNetease' },
             secondaryAction: hasNcm
               ? { label: '退出', action: 'clearNcmAuth' }
-              : { label: webLoginBusy === 'netease' ? '打开中…' : '网页登录', action: 'webLoginNetease', disabled: Boolean(webLoginBusy) || !webAuthReady }
+              : { label: webLoginBusy === 'netease' ? '打开中…' : '网页登录', action: 'webLoginNetease', disabled: Boolean(webLoginBusy) }
           });
 
           // QQ Music Account Card
@@ -4136,8 +4385,8 @@ module.exports = defineMelunePlugin({
             type: 'compact-header',
             title: hasQq ? (auth.qqNickname || ('QQ ' + qqCred.uin)) : 'QQ 音乐',
             subtitle: hasQq
-              ? ('已同步 ' + userPlaylists.qq.length + ' 个歌单 · 支持绿钻高音质直连')
-              : '支持应用内 QQ / 微信扫码与官方网页登录，同步红心与自建歌单',
+              ? ('已同步 ' + userPlaylists.qq.length + ' 个歌单 · ' + (auth.qqVipLabel ? auth.qqVipLabel + '高音质' : '已同步红心与歌单'))
+              : '支持应用内 QQ / 微信扫码与官方网页登录',
             coverUrl: hasQq && auth.qqAvatar ? auth.qqAvatar : undefined,
             badge: hasQq ? (auth.qqVipLabel || '已登录') : '未登录',
             tone: 'emerald',
@@ -4146,7 +4395,7 @@ module.exports = defineMelunePlugin({
               : { label: '扫码登录', action: 'qrLoginQq' },
             secondaryAction: hasQq
               ? { label: '退出', action: 'clearQqAuth' }
-              : { label: webLoginBusy === 'qq' ? '打开中…' : '网页登录', action: 'webLoginQq', disabled: Boolean(webLoginBusy) || !webAuthReady }
+              : { label: webLoginBusy === 'qq' ? '打开中…' : '网页登录', action: 'webLoginQq', disabled: Boolean(webLoginBusy) }
           });
 
           // Bilibili Account Card
@@ -4155,7 +4404,7 @@ module.exports = defineMelunePlugin({
             title: hasBili ? (auth.biliNickname || 'Bilibili 用户') : 'Bilibili 音频',
             subtitle: hasBili
               ? ('已同步 ' + userPlaylists.bilibili.length + ' 个收藏夹 · ' + (auth.biliVip ? 'Hi-Res FLAC 已解锁' : 'DASH 192K 已就绪'))
-              : '支持 B 站 App 原生扫码与官方网页登录，解锁收藏夹与 Hi-Res FLAC',
+              : '支持 B 站 App 扫码与官方网页登录，解锁收藏夹与 Hi-Res',
             coverUrl: hasBili && auth.biliAvatar ? auth.biliAvatar : undefined,
             badge: hasBili ? (auth.biliVip ? '大会员' : '已登录') : '未登录',
             tone: 'indigo',
@@ -4164,7 +4413,7 @@ module.exports = defineMelunePlugin({
               : { label: '扫码登录', action: 'qrLoginBili' },
             secondaryAction: hasBili
               ? { label: '退出', action: 'clearBiliAuth' }
-              : { label: webLoginBusy === 'bilibili' ? '打开中…' : '网页登录', action: 'webLoginBili', disabled: Boolean(webLoginBusy) || !webAuthReady }
+              : { label: webLoginBusy === 'bilibili' ? '打开中…' : '网页登录', action: 'webLoginBili', disabled: Boolean(webLoginBusy) }
           });
 
           accSections.push({ title: '核心曲库与云歌单同步', blocks: coreBlocks });
@@ -4174,37 +4423,37 @@ module.exports = defineMelunePlugin({
             {
               id: 'wl-qishui',
               title: '汽水音乐',
-              subtitle: hasQishui ? '已保存会话 Cookie · 支持分享链接高稳定读取' : '官方网页登录 music.douyin.com',
+              subtitle: hasQishui ? '已保存抖音 / 汽水会话 · 支持分享链接高稳定直解' : '抖音 / 汽水官方登录（分享链接免登录即可直解）',
               badge: hasQishui ? '已登录' : '免登录可用',
               badgeTone: hasQishui ? 'success' : 'muted',
               action: 'webLoginQishui',
               actionLabel: webLoginBusy === 'qishui' ? '打开中…' : (hasQishui ? '重登' : '网页登录'),
               variant: hasQishui ? 'secondary' : 'primary',
-              disabled: Boolean(webLoginBusy) || !webAuthReady,
+              disabled: Boolean(webLoginBusy),
               secondaryAction: hasQishui ? { label: '清除', action: 'clearQishuiAuth' } : undefined
             },
             {
               id: 'wl-kuwo',
               title: '酷我音乐',
-              subtitle: hasKuwo ? (auth.kuwoNickname || '已配置账号凭证') + ' · 支持无损通道' : '官方网页登录 www.kuwo.cn',
+              subtitle: hasKuwo ? (auth.kuwoNickname || '已配置账号凭证') + ' · 支持无损通道' : '官方网页登录酷我账号 · 增强无损通道',
               badge: hasKuwo ? '已登录' : '免登录可用',
               badgeTone: hasKuwo ? 'success' : 'muted',
               action: 'webLoginKuwo',
               actionLabel: webLoginBusy === 'kuwo' ? '打开中…' : (hasKuwo ? '重登' : '网页登录'),
               variant: hasKuwo ? 'secondary' : 'primary',
-              disabled: Boolean(webLoginBusy) || !webAuthReady,
+              disabled: Boolean(webLoginBusy),
               secondaryAction: hasKuwo ? { label: '清除', action: 'clearKuwoAuth' } : undefined
             },
             {
               id: 'wl-migu',
               title: '咪咕音乐',
-              subtitle: hasMigu ? '已保存会话凭证 · 增强版权曲库直连' : '官方网页登录 music.migu.cn',
+              subtitle: hasMigu ? '已保存会话凭证 · 增强版权曲库直连' : '官方网页登录咪咕账号 · 增强版权直连',
               badge: hasMigu ? '已登录' : '免登录可用',
               badgeTone: hasMigu ? 'success' : 'muted',
               action: 'webLoginMigu',
               actionLabel: webLoginBusy === 'migu' ? '打开中…' : (hasMigu ? '重登' : '网页登录'),
               variant: hasMigu ? 'secondary' : 'primary',
-              disabled: Boolean(webLoginBusy) || !webAuthReady,
+              disabled: Boolean(webLoginBusy),
               secondaryAction: hasMigu ? { label: '清除', action: 'clearMiguAuth' } : undefined
             },
             {
@@ -4216,7 +4465,7 @@ module.exports = defineMelunePlugin({
               action: 'webLoginYt',
               actionLabel: webLoginBusy === 'ytm' ? '打开中…' : (hasYt ? '重登' : '网页登录'),
               variant: hasYt ? 'secondary' : 'primary',
-              disabled: Boolean(webLoginBusy) || !webAuthReady,
+              disabled: Boolean(webLoginBusy),
               secondaryAction: hasYt ? { label: '清除', action: 'clearYtAuth' } : undefined
             }
           ];
@@ -4364,6 +4613,23 @@ module.exports = defineMelunePlugin({
           engineRows.push(row);
         }
 
+        var priorityBlocks = [
+          {
+            type: 'button-row',
+            buttons: [
+              { id: 'omniRunHealth', label: checkingHealth ? '诊断中…' : '连通性诊断', action: 'runHealthCheck', variant: 'secondary' },
+              { id: 'omniResetMatrix', label: '恢复默认顺序', action: 'resetMatrix', variant: 'secondary' }
+            ]
+          }
+        ];
+        if (healthSummaryText) {
+          priorityBlocks.push({ type: 'notice', tone: 'info', text: healthSummaryText });
+        }
+        priorityBlocks.push({
+          type: 'action-list',
+          items: engineRows
+        });
+
         var settingsSections = [
           tabSection,
           {
@@ -4397,20 +4663,7 @@ module.exports = defineMelunePlugin({
           },
           {
             title: '音源优先级（' + enabledCount + '/11 启用）',
-            blocks: [
-              {
-                type: 'button-row',
-                buttons: [
-                  { id: 'omniRunHealth', label: checkingHealth ? '诊断中…' : '连通性诊断', action: 'runHealthCheck', variant: 'secondary' },
-                  { id: 'omniResetMatrix', label: '恢复默认顺序', action: 'resetMatrix', variant: 'secondary' }
-                ]
-              },
-              ...(healthSummaryText ? [{ type: 'notice', tone: 'info', text: healthSummaryText }] : []),
-              {
-                type: 'action-list',
-                items: engineRows
-              }
-            ]
+            blocks: priorityBlocks
           },
           {
             title: 'Apple Music 榜单区服',
@@ -4715,6 +4968,7 @@ module.exports = defineMelunePlugin({
           auth.neteaseMusicU = ''; auth.neteaseUid = ''; auth.neteaseNickname = ''; auth.neteaseAvatar = ''; auth.neteaseVip = false;
           userPlaylists.netease = [];
           streamCache = {};
+          wsFeedCache = {};
           await saveAuth(); await saveUserPlaylists();
           ctx.ui.toast('已退出网易云音乐登录');
           ctx.ui.refreshPanel();
@@ -4724,6 +4978,7 @@ module.exports = defineMelunePlugin({
           auth.qqCookie = ''; auth.qqUin = ''; auth.qqKey = ''; auth.qqEncryptUin = ''; auth.qqLoginType = 0; auth.qqNickname = ''; auth.qqAvatar = ''; auth.qqVipLabel = '';
           userPlaylists.qq = [];
           streamCache = {};
+          wsFeedCache = {};
           await saveAuth(); await saveUserPlaylists();
           ctx.ui.toast('已退出 QQ 音乐登录');
           ctx.ui.refreshPanel();
@@ -4733,6 +4988,7 @@ module.exports = defineMelunePlugin({
           auth.biliSessdata = ''; auth.biliMid = ''; auth.biliNickname = ''; auth.biliAvatar = ''; auth.biliVip = false;
           userPlaylists.bilibili = [];
           streamCache = {};
+          wsFeedCache = {};
           await saveAuth(); await saveUserPlaylists();
           ctx.ui.toast('已退出 B 站登录');
           ctx.ui.refreshPanel();

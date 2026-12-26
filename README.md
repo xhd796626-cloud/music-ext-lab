@@ -21,7 +21,7 @@
 
 | ID | 名称 | 版本 | 平台 | 简介 |
 | --- | --- | --- | --- | --- |
-| `melune-omni-sources` | 全源融合引擎 · Omni ⭐ | `v2.1.0` | android, ios, desktop | 独立音源工作区 · 十一大平台聚合直搜与 YouTube MV/歌单 · 原生扫码与七平台官方网页登录 |
+| `melune-omni-sources` | 全源融合引擎 · Omni ⭐ | `v2.3.0` | android, ios, desktop | 多平台原生扫码与官方网页登录 · 跨平台云歌单与万能链接导入 · 后台静默无版权解灰换源（零界面接管） |
 
 ### 歌词与互动（`lyrics`）
 

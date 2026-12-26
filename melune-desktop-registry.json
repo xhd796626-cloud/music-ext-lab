@@ -5,13 +5,13 @@
   "maintainer": "xhd796626-cloud",
   "description": "面向桌面端客户端的第三方实验扩展源（melune-ext/v1），含全部兼容桌面端的扩展与 SHA-256 校验。",
   "homepage": "https://github.com/xhd796626-cloud/music-ext-lab",
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-26",
   "plugins": [
     {
       "protocol": "melune-ext/v1",
       "id": "melune-omni-sources",
       "name": "全源融合引擎 · Omni",
-      "version": "2.2.0",
+      "version": "2.3.0",
       "platforms": [
         "android",
         "ios",
@@ -24,10 +24,10 @@
       "featured": true,
       "presentation": "page",
       "entrySurface": "library",
-      "tagline": "独立音源工作区 · 十一大平台聚合直搜与汽水短链直解 · 原生扫码与七平台官方网页登录",
-      "description": "v2.2.0 稳定性与体验升级：修复独立音源工作区账号登录/扫码跳转（openSelfPanel）、严格拦截网易云与 QQ 非 VIP 试听片段以避免错误播放 30 秒试听、完整修复汽水音乐短链歌单导入与高清封面组装、重构抖音/汽水与 B 站/酷我/咪咕移动及桌面官方网页登录页，并打磨四栏极简账号中心体验。",
+      "tagline": "多平台账号登录 · 跨平台歌单导入 · 静默后台无版权解灰与无损换源",
+      "description": "v2.3.0 极简静默引擎升级：移除独立音源工作区与主界面标签接管，完整保留弥音原生界面体验；专注七大平台原生扫码与官方网页登录、云歌单同步与六平台万能链接导入（含汽水短链），以及后台静默无版权解灰与多源无损瀑布流回退。",
       "entry": "index.js",
-      "sha256": "e7e1134ef68515c06ab79c26173b7a8156db2740b7f1f312938940a8ae872c8e",
+      "sha256": "0211feeba9d18ec298d35940bfb6e3bbc5e1d7543cdb75e88900d5878e941126",
       "minAppVersion": "2.8.7-beta.7",
       "permissions": [
         "network",

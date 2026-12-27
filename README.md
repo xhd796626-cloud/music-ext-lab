@@ -1,6 +1,6 @@
 # Music Ext Lab
 
-独立的第三方社区实验扩展源（兼容 `melune-registry/v1` 与 `melune-ext/v1` 协议），精简聚合为 **5 款零重叠核心扩展**，所有扩展均通过 ES2019 兼容门禁与 SHA-256 校验，仅供个人学习与功能测试。
+独立的第三方社区实验扩展源（兼容 `melune-registry/v1` 与 `melune-ext/v1` 协议），精简聚合为 **4 款零重叠核心扩展**，所有扩展均通过 ES2019 兼容门禁与 SHA-256 校验，仅供个人学习与功能测试。
 
 ## 订阅地址
 
@@ -15,19 +15,13 @@
 - **一键订阅 Deep Link**：
   `melune://add-source?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2Fxhd796626-cloud%2Fmusic-ext-lab%40main%2Fmelune-registry.json`
 
-## 收录扩展清单（精选 5 款 · 零重叠分组）
+## 收录扩展清单（精选 4 款 · 零重叠分组）
 
 ### 音源引擎（`audio`）
 
 | ID | 名称 | 版本 | 平台 | 简介 |
 | --- | --- | --- | --- | --- |
 | `melune-omni-sources` | 全源融合引擎 · Omni ⭐ | `v2.3.0` | android, ios, desktop | 多平台原生扫码与官方网页登录 · 跨平台云歌单与万能链接导入 · 后台静默无版权解灰换源（零界面接管） |
-
-### 歌词与互动（`lyrics`）
-
-| ID | 名称 | 版本 | 平台 | 简介 |
-| --- | --- | --- | --- | --- |
-| `melune-multi-comments` | 多平台热评聚合 | `v1.0.0` | android, ios, desktop | 一首歌一键切换看网易云 / QQ 音乐 / 波点 / 酷我各平台高赞热评 |
 
 ### 听歌工具（`utility`）
 

@@ -11,7 +11,7 @@
   "tagline": "开箱全自动建队匹配 3 人车队，遇风控按号自动熔断冷却",
   "description": "v1.3.0 全面适配 MELUNE v3 账号快照与原生 24-Block 面板：安装即可自动参加酷狗概念版组队瓜分 VIP 活动，自动建队、匹配入队与定时保活；若新号触发酷狗风控将按账号自动熔断冷却 12 小时，绝不重复弹窗打扰。",
   "entry": "index.js",
-  "sha256": "1ad59723966b0485fc4cf6c4dbfbd74cbda133c5b262b6ab2ff67d1597a42a78",
+  "sha256": "170d4d39a1bd7d521c202c130c0513b082e16acfc9f25335395485ba7d4fb7cb",
   "minAppVersion": "2.5.0",
   "permissions": [
     "kugou.api",

@@ -11,7 +11,7 @@
   "tagline": "每天一键领畅听 VIP，遇风控按号自动熔断冷却",
   "description": "v1.3.0 全面适配 MELUNE v3 宿主签到接口（claimDayVip / upgradeDayVip / claimConceptAd 与月度云端打卡同步）：一键完成酷狗概念版每日畅听与特权升级，自动同步云端全月打卡记录，支持多账号轮签；遇酷狗风控时按账号自动冷却 12 小时避免弹窗打扰。",
   "entry": "index.js",
-  "sha256": "e8bda791458ad96714a5b755b7267fd5a10ea5c149c708d1de37b73d9d3c0931",
+  "sha256": "ae72711ed10ff4f05121a0d9203f0bd27fdeeab08de8ba8ab6fb865e87655255",
   "minAppVersion": "2.5.0",
   "permissions": [
     "kugou.api",

@@ -18,7 +18,7 @@
   "tagline": "原声音质流式下载 · ID3v2/FLAC 封面歌词内嵌 · 双语 .lrc 与解灰联动",
   "description": "v1.3.0 全面适配 MELUNE v3 流式下载与跨插件解灰回退：支持单曲、正在播放及歌单多选下载（1–4 并发 FIFO 调度与随时暂停/恢复），原生端流式写入 MP3 (ID3v2.3) 与 FLAC 专辑封面及歌词标签、自动导出双语 .lrc 歌词、灰歌/试听自动联动已装音源插件解灰，支持 Android/桌面一键打开保存目录与 SAF 自选目录。",
   "entry": "index.js",
-  "sha256": "dab448a8e477410973e6e929a442aa028e6e46223198a7417908e4b3564ef352",
+  "sha256": "b0f8d941c0c9ae1ee0aef12429c31b205174b64679de7a3ecdb8459a26af9925",
   "minAppVersion": "2.7.0-beta.4",
   "permissions": [
     "storage",

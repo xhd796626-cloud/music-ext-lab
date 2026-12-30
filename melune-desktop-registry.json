@@ -27,7 +27,7 @@
       "tagline": "多平台账号登录 · 跨平台歌单导入 · 静默后台无版权解灰与无损换源",
       "description": "v2.4.0 全面适配 MELUNE v3 音频候选源、24-Block 液态玻璃面板与异常隔离：完整保留弥音原生界面体验，专注七大平台原生扫码与官方网页登录、云歌单同步与六平台万能链接导入（含汽水短链），以及后台静默无版权解灰与多源无损瀑布流回退。",
       "entry": "index.js",
-      "sha256": "dbda2350ecffc2af0927014780bbb2c6d86a337673e82b5e38656e863532fc3c",
+      "sha256": "f29fe04b69909274f1f3dc5f61d7daf9b4dc1b4b73dd1516575f8587ade84786",
       "minAppVersion": "2.8.7-beta.7",
       "permissions": [
         "network",
@@ -90,7 +90,7 @@
       "tagline": "每天一键领畅听 VIP，遇风控按号自动熔断冷却",
       "description": "v1.3.0 全面适配 MELUNE v3 宿主签到接口（claimDayVip / upgradeDayVip / claimConceptAd 与月度云端打卡同步）：一键完成酷狗概念版每日畅听与特权升级，自动同步云端全月打卡记录，支持多账号轮签；遇酷狗风控时按账号自动冷却 12 小时避免弹窗打扰。",
       "entry": "index.js",
-      "sha256": "e8bda791458ad96714a5b755b7267fd5a10ea5c149c708d1de37b73d9d3c0931",
+      "sha256": "ae72711ed10ff4f05121a0d9203f0bd27fdeeab08de8ba8ab6fb865e87655255",
       "minAppVersion": "2.5.0",
       "permissions": [
         "kugou.api",
@@ -126,7 +126,7 @@
       "tagline": "原声音质流式下载 · ID3v2/FLAC 封面歌词内嵌 · 双语 .lrc 与解灰联动",
       "description": "v1.3.0 全面适配 MELUNE v3 流式下载与跨插件解灰回退：支持单曲、正在播放及歌单多选下载（1–4 并发 FIFO 调度与随时暂停/恢复），原生端流式写入 MP3 (ID3v2.3) 与 FLAC 专辑封面及歌词标签、自动导出双语 .lrc 歌词、灰歌/试听自动联动已装音源插件解灰，支持 Android/桌面一键打开保存目录与 SAF 自选目录。",
       "entry": "index.js",
-      "sha256": "dab448a8e477410973e6e929a442aa028e6e46223198a7417908e4b3564ef352",
+      "sha256": "b0f8d941c0c9ae1ee0aef12429c31b205174b64679de7a3ecdb8459a26af9925",
       "minAppVersion": "2.7.0-beta.4",
       "permissions": [
         "storage",
@@ -154,7 +154,7 @@
       "tagline": "开箱全自动建队匹配 3 人车队，遇风控按号自动熔断冷却",
       "description": "v1.3.0 全面适配 MELUNE v3 账号快照与原生 24-Block 面板：安装即可自动参加酷狗概念版组队瓜分 VIP 活动，自动建队、匹配入队与定时保活；若新号触发酷狗风控将按账号自动熔断冷却 12 小时，绝不重复弹窗打扰。",
       "entry": "index.js",
-      "sha256": "1ad59723966b0485fc4cf6c4dbfbd74cbda133c5b262b6ab2ff67d1597a42a78",
+      "sha256": "170d4d39a1bd7d521c202c130c0513b082e16acfc9f25335395485ba7d4fb7cb",
       "minAppVersion": "2.5.0",
       "permissions": [
         "kugou.api",

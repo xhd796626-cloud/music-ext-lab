@@ -1,4 +1,4 @@
-// melune-omni-sources v2.3.0 (melune-ext/v1, strict ES2019)
+// melune-omni-sources v2.4.0 (melune-ext/v1, MELUNE v3 & v2.9, strict ES2019)
 // Slim 11-platform login center, cross-platform playlist importer & silent background grey-song audio resolver.
 // Zero main-UI tab / workspace takeover — keeps MELUNE 100% native UI.
 // Strictly ES2019: zero optional chaining, zero nullish coalescing, zero Unicode property escapes.
@@ -3445,7 +3445,10 @@ module.exports = defineMelunePlugin({
         return;
       }
       var clean = String(title || '全源收藏歌单').trim();
-      var created = await ctx.localPlaylists.create(clean, '来自全源融合引擎 · Omni v2.3');
+      var created = await ctx.localPlaylists.create(clean, {
+        intro: '来自全源融合引擎 · Omni v2.4',
+        description: '来自全源融合引擎 · Omni v2.4'
+      });
       if (!created || !created.id) {
         ctx.ui.toast('创建本地歌单失败');
         return;
@@ -3488,23 +3491,28 @@ module.exports = defineMelunePlugin({
         if (!prefs.enableHostResolver) return [];
         var kw = (String((song && song.title) || '') + ' ' + String((song && song.artist) || '').split(/[/、,&，]+/)[0]).trim();
         if (!kw) return [];
-        var res = await aggregatedSearch(kw, 'all', 4);
+        var res = await aggregatedSearch(kw, 'all', 4).catch(function () { return { songs: [], counts: {} }; });
         var out = [];
         for (var i = 0; i < res.songs.length; i += 1) {
           var s = res.songs[i];
           var ref = parseOmniRef(s);
           if (!ref || !SOURCE_MAP[ref.platform] || !SOURCE_MAP[ref.platform].playable) continue;
-          var sc = scoreTrackMatch(song.title, song.artist, Number(song.duration || 0), s.title, s.artist, s.duration);
+          var sc = scoreTrackMatch(song.title, song.artist, Number(song.duration || song.durationSec || 0), s.title, s.artist, s.duration);
           if (sc < 0.45) continue;
+          var pLabel = '全源 · ' + SOURCE_MAP[ref.platform].label;
           out.push({
             id: s.sourceTrackId,
             platform: ref.platform,
             sourcePlatform: ref.platform,
-            platformLabel: '全源 · ' + SOURCE_MAP[ref.platform].label,
+            platformLabel: pLabel,
+            channelLabel: pLabel,
+            sourceName: pLabel,
             title: s.title,
             artist: s.artist,
             album: s.album,
             duration: s.duration,
+            durationSec: s.duration,
+            quality: prefs.preferLossless ? 'flac' : '320',
             coverUrl: s.coverUrl,
             score: sc,
             extra: s.extra
@@ -3514,16 +3522,24 @@ module.exports = defineMelunePlugin({
         return out.slice(0, 8);
       },
       async resolveCandidate(cand, quality) {
-        var plat = String((cand && ((cand.extra && cand.extra.omniPlatform) || cand.sourcePlatform || cand.platform)) || '');
-        var tid = String((cand && ((cand.extra && cand.extra.omniTrackId) || (cand.id && cand.id.split(':')[1]))) || '');
-        if (!plat || !tid) return null;
-        var candDur = Number((cand && cand.duration) || 0);
-        var res = await resolveSinglePlatform(plat, tid, cand.extra || {}, quality, candDur);
-        return isValidPlayableResult(res, candDur) ? res : null;
+        try {
+          var plat = String((cand && ((cand.extra && cand.extra.omniPlatform) || cand.sourcePlatform || cand.platform)) || '');
+          var tid = String((cand && ((cand.extra && cand.extra.omniTrackId) || (cand.id && cand.id.split(':')[1]))) || '');
+          if (!plat || !tid) return null;
+          var candDur = Number((cand && (cand.duration || cand.durationSec)) || 0);
+          var res = await resolveSinglePlatform(plat, tid, cand.extra || {}, quality, candDur);
+          return isValidPlayableResult(res, candDur) ? res : null;
+        } catch (_e) {
+          return null;
+        }
       },
       async resolveFallback(song, quality) {
         if (!prefs.enableHostResolver && (!song || song.sourcePluginId !== PLUGIN_ID)) return null;
-        return waterfallResolveSong(song, quality);
+        try {
+          return await waterfallResolveSong(song, quality);
+        } catch (_e) {
+          return null;
+        }
       }
     });
 
@@ -4305,7 +4321,7 @@ module.exports = defineMelunePlugin({
           return;
         }
         if (action === 'runSearch') {
-          searchQuery = String(p.value || '').trim();
+          searchQuery = String(p.value || p.query || '').trim();
           if (!searchQuery) return;
           searching = true;
           searchStatsText = '';

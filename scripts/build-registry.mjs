@@ -86,10 +86,11 @@ for (const dir of dirs) {
   });
 }
 
-// Keep melune-omni-sources pinned first for convenient testing
+// Keep melune-omni-sources #1 and melune-lx-source-adapter #2
 plugins.sort((a, b) => {
-  if (a.id === 'melune-omni-sources') return -1;
-  if (b.id === 'melune-omni-sources') return 1;
+  const rank = (id) => (id === 'melune-omni-sources' ? 0 : id === 'melune-lx-source-adapter' ? 1 : 2);
+  const diff = rank(a.id) - rank(b.id);
+  if (diff !== 0) return diff;
   return a.id.localeCompare(b.id);
 });
 

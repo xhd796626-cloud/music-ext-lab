@@ -1,6 +1,7 @@
-// melune-daily-checkin v1.2.1 (melune-ext/v1)
+// melune-daily-checkin v1.3.0 (melune-ext/v1, MELUNE v3 & v2.9)
 // One-tap daily VIP claim, full 4-step concept tasks, full-month cloud calendar sync
 // (passes month=YYYY-MM + merges data.list & data.sign_list), live status badge,
+// direct host claimDayVip / upgradeDayVip / claimConceptAd integration with callRoute fallback,
 // and per-account KuGou risk-control circuit breaker (12h background cooldown).
 
 module.exports = defineMelunePlugin({
@@ -8,7 +9,7 @@ module.exports = defineMelunePlugin({
     const HISTORY_KEY = 'history.v1';
     const CONFIG_KEY = 'config.v1';
     const RISK_BLOCK_KEY = 'riskBlock.v1';
-    const RISK_COOLDOWN_MS = 12 * 60 * 60_000;
+    const RISK_COOLDOWN_MS = 12 * 60 * 60000;
 
     const VIP_ERROR_HINTS = {
       131001: '今日已领取，明天再来',
@@ -226,8 +227,8 @@ module.exports = defineMelunePlugin({
     }
 
     function formatRiskRemaining(untilTs) {
-      const remMs = Math.max(60_000, Number(untilTs || 0) - Date.now());
-      const totalMins = Math.ceil(remMs / 60_000);
+      const remMs = Math.max(60000, Number(untilTs || 0) - Date.now());
+      const totalMins = Math.ceil(remMs / 60000);
       const hours = Math.floor(totalMins / 60);
       const mins = totalMins % 60;
       const d = new Date(untilTs);
@@ -615,9 +616,14 @@ module.exports = defineMelunePlugin({
         return false;
       };
 
+      const activeAcc = typeof ctx.kugou.getActiveAccount === 'function' ? ctx.kugou.getActiveAccount() : null;
+      const isActiveUser = Boolean(activeAcc && String(activeAcc.userid) === String(userid));
+
       let s1;
       try {
-        const r1 = await ctx.kugou.callRoute('/youth/day/vip', { receive_day: today }, { userid });
+        const r1 = isActiveUser && typeof ctx.kugou.claimDayVip === 'function'
+          ? await ctx.kugou.claimDayVip(today, userid)
+          : await ctx.kugou.callRoute('/youth/day/vip', { receive_day: today }, { userid });
         s1 = evalResp(r1, '基础畅听领取失败', '已领取 1 天畅听 VIP', '/youth/day/vip');
       } catch (e) {
         s1 = evalCaught(e, '基础畅听领取失败', '今日已领取，明天再来', '/youth/day/vip');
@@ -629,7 +635,9 @@ module.exports = defineMelunePlugin({
       ctx.ui.refreshPanel();
       let s2;
       try {
-        const r2 = await ctx.kugou.callRoute('/youth/day/vip/upgrade', {}, { userid });
+        const r2 = isActiveUser && typeof ctx.kugou.upgradeDayVip === 'function'
+          ? await ctx.kugou.upgradeDayVip(userid)
+          : await ctx.kugou.callRoute('/youth/day/vip/upgrade', {}, { userid });
         s2 = evalResp(r2, '特权升级未成功', '特权已升级', '/youth/day/vip/upgrade');
       } catch (e) {
         s2 = evalCaught(e, '特权升级失败', '今日特权已升级', '/youth/day/vip/upgrade');
@@ -643,7 +651,9 @@ module.exports = defineMelunePlugin({
         steps[2] = { label: '概念版广告打卡', status: 'running', detail: '执行中…' };
         ctx.ui.refreshPanel();
         try {
-          const r3 = await ctx.kugou.callRoute('/youth/vip', {}, { userid });
+          const r3 = isActiveUser && typeof ctx.kugou.claimConceptAd === 'function'
+            ? await ctx.kugou.claimConceptAd(userid)
+            : await ctx.kugou.callRoute('/youth/vip', {}, { userid });
           s3 = evalResp(r3, '广告打卡未成功', '广告打卡已完成', '/youth/vip');
         } catch (e) {
           s3 = evalCaught(e, '广告打卡失败', '今日广告打卡已完成', '/youth/vip');
@@ -775,7 +785,7 @@ module.exports = defineMelunePlugin({
 
         const riskBlock = getActiveRiskBlock(acc.userid);
         const lastSyncAt = lastSyncedMap[acc.userid] || 0;
-        if (!syncingCloud && !riskBlock && Date.now() - lastSyncAt > 45_000) {
+        if (!syncingCloud && !riskBlock && Date.now() - lastSyncAt > 45000) {
           void syncCloudState(acc.userid, true);
         }
 
@@ -785,7 +795,7 @@ module.exports = defineMelunePlugin({
         const streak = calcStreak(rec.claimed);
         const cal = buildCalendar(rec.claimed, rec.failed);
 
-        const endTimeStr = expiryCache[acc.userid] || acc.tvipEndTime || acc.vipEndTime || '';
+        const endTimeStr = expiryCache[acc.userid] || acc.tvipEndTime || acc.vipExpireText || acc.vipEndTime || '';
         let remainDays = '--';
         if (endTimeStr) {
           const ts = Date.parse(String(endTimeStr).replace(/-/g, '/'));

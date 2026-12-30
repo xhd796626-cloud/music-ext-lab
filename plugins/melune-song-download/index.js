@@ -1,10 +1,11 @@
 /**
- * melune-song-download (歌曲下载) — v1.2.0
+ * melune-song-download (歌曲下载) — v1.3.0 (MELUNE v3 & v2.9)
  *
  * Ported from echo-music-download v2.4.5 into melune-ext/v1 with Android native streaming I/O:
  * - Full-screen 3-tab UI ('正在下载' | '已下载' | '下载设置')
  * - 1-4 concurrent FIFO queue with single/global pause, resume, retry & cancel
  * - Preserves full lossless hashes (hash320 / hashFlac / hashHigh) + Hi-Res / FLAC priority via /v6/priv_url
+ * - Cross-plugin unblock fallback (ctx.audio.resolveFromInstalledSources) for gray/trial/third-party tracks
  * - Native streaming MP3 (ID3v2.3) / FLAC (Vorbis Comment + Picture) cover & lyrics embedding + bilingual .lrc export
  */
 
@@ -154,12 +155,39 @@ module.exports = defineMelunePlugin({
           throw new Error('当前客户端版本不支持原生流式下载引擎');
         }
 
-        const resolved = await ctx.kugou.resolveTrackDownload(
-          task.song,
-          prefs.quality,
-          Boolean(prefs.useUnblockFallback),
-        );
+        let resolved = await ctx.kugou
+          .resolveTrackDownload(task.song, prefs.quality, Boolean(prefs.useUnblockFallback))
+          .catch(() => null);
         if (task.state === 'paused' || task.state === 'canceled') return;
+
+        // If KuGou returned null or a trial clip, automatically fall back to installed audio resolver plugins
+        if (
+          (!resolved || !resolved.url || resolved.isTrial) &&
+          prefs.useUnblockFallback &&
+          ctx.audio &&
+          typeof ctx.audio.resolveFromInstalledSources === 'function'
+        ) {
+          const pluginHit = await ctx.audio
+            .resolveFromInstalledSources(task.song, prefs.quality)
+            .catch(() => null);
+          if (pluginHit && pluginHit.url) {
+            resolved = pluginHit;
+          }
+        }
+        if (task.state === 'paused' || task.state === 'canceled') return;
+
+        if ((!resolved || !resolved.url) && task.song && /^https?:\/\//i.test(String(task.song.resolvedUrl || ''))) {
+          resolved = {
+            url: String(task.song.resolvedUrl),
+            headers: task.song.streamHeaders || undefined,
+            quality: prefs.quality,
+            sourceTag: task.song.sourcePlatform || '直链音源',
+          };
+        }
+
+        if (!resolved || !resolved.url) {
+          throw new Error('未解析到可用音频直链，可开启「联动解灰插件」或检查当前音源');
+        }
 
         let lrcContent = '';
         if ((prefs.embedLyrics || prefs.writeLrc) && typeof ctx.kugou.fetchFormattedLyrics === 'function') {
@@ -195,6 +223,9 @@ module.exports = defineMelunePlugin({
         });
 
         if (task.state === 'paused' || task.state === 'canceled') return;
+        if (!res || res.ok === false) {
+          throw new Error((res && (res.error || res.message)) || '音频写入失败');
+        }
         task.state = 'done';
         task.ext = ext.toUpperCase();
         task.savedPath = res.savedPath || '';
@@ -256,6 +287,7 @@ module.exports = defineMelunePlugin({
         const k = buildSongKey(s);
         if (existingActiveKeys.has(k)) continue;
         existingActiveKeys.add(k);
+        const durVal = Number(s.durationSec || s.duration || 0);
         tasks.unshift({
           id: `dl_${Date.now()}_${++taskSeq}`,
           song: {
@@ -267,10 +299,16 @@ module.exports = defineMelunePlugin({
             title: s.title || '未知歌曲',
             artist: s.artist || '未知歌手',
             album: s.album || '',
-            coverUrl: s.coverUrl || '',
-            duration: Number(s.duration || 0),
-            albumId: s.albumId,
-            mixSongId: s.mixSongId,
+            coverUrl: s.coverUrl || s.cover || '',
+            duration: durVal,
+            durationSec: durVal,
+            albumId: s.albumId || s.album_id || '',
+            mixSongId: s.mixSongId || s.mixsongid || 0,
+            sourcePluginId: s.sourcePluginId || '',
+            sourcePlatform: s.sourcePlatform || '',
+            resolvedUrl: s.resolvedUrl || '',
+            streamHeaders: s.streamHeaders || s.headers || undefined,
+            extra: s.extra || undefined,
             isGray: Boolean(s.isGray),
             privilege: s.privilege,
           },
@@ -313,7 +351,7 @@ module.exports = defineMelunePlugin({
       void pumpQueue();
     }
 
-    ctx.log('info', `歌曲下载 v1.0.0 已就绪 (并发=${prefs.maxConcurrent}, 音质=${prefs.quality}, 目录=${prefs.saveDirLabel})`);
+    ctx.log('info', `歌曲下载 v1.3.0 已就绪 (并发=${prefs.maxConcurrent}, 音质=${prefs.quality}, 目录=${prefs.saveDirLabel})`);
 
     ctx.registerPanel({
       getBadge() {
@@ -550,11 +588,11 @@ module.exports = defineMelunePlugin({
                       action: 'pickDownloadDir',
                       variant: 'primary',
                     },
-                    ...(ctx.env && ctx.env.isDesktop && typeof ctx.media.openFolder === 'function'
+                    ...(ctx.media && typeof ctx.media.openFolder === 'function'
                       ? [
                           {
                             id: 'openDownloadDir',
-                            label: '打开下载文件夹',
+                            label: '打开下载目录',
                             action: 'openDownloadDir',
                             variant: 'secondary',
                           },
@@ -685,7 +723,7 @@ module.exports = defineMelunePlugin({
           return;
         }
         if (action === 'setSearchKeyword') {
-          searchKeyword = String((payload && payload.value) || '').trim();
+          searchKeyword = String((payload && (payload.value || payload.query)) || '').trim();
           ctx.ui.refreshPanel();
           return;
         }
@@ -844,7 +882,10 @@ module.exports = defineMelunePlugin({
         }
         if (action === 'openDownloadDir') {
           if (typeof ctx.media.openFolder === 'function') {
-            await ctx.media.openFolder(prefs.safTreeUri || undefined);
+            const opened = await ctx.media.openFolder(prefs.safTreeUri || prefs.saveDirLabel || '');
+            if (opened === false || (opened && opened.ok === false)) {
+              ctx.ui.toast(`目录位于：${prefs.saveDirLabel || 'Music/MELUNE'}`);
+            }
           }
           return;
         }

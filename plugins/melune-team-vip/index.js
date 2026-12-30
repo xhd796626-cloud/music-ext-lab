@@ -1,4 +1,4 @@
-// melune-team-vip v1.2.1 (melune-ext/v1)
+// melune-team-vip v1.3.0 (melune-ext/v1, MELUNE v3 & v2.9)
 // MIT License — Adapted for melune-ext/v1 from oneday5799/EchoMusicPlugins/auto-team-vip (v1.2.5).
 // Zero-config automatic experience matching EchoMusic:
 //   - Built-in default community v2 pool (overridable in collapsible advanced settings)
@@ -22,14 +22,14 @@ module.exports = defineMelunePlugin({
     const RETRY_MAX = 3;
     const RETRY_DELAY_MS = 1800;
     const MIN_RUN_INTERVAL_MS = 8000;
-    const HEARTBEAT_TICK_MS = 60_000;
-    const FULLFLOW_INTERVAL_MS = 10 * 60_000;
-    const JOINED_SNAPSHOT_INTERVAL_MS = 30 * 60_000;
-    const INACTIVE_PROBE_INTERVAL_MS = 30 * 60_000;
-    const RISK_COOLDOWN_MS = 12 * 60 * 60_000;
-    const POOL_BACKOFF_STEPS_MS = [5, 15, 30].map((m) => m * 60_000);
-    const POOL_EMPTY_BACKOFF_MS = [20, 30, 60].map((m) => m * 60_000);
-    const POOL_429_BACKOFF_MS = 60_000;
+    const HEARTBEAT_TICK_MS = 60000;
+    const FULLFLOW_INTERVAL_MS = 10 * 60000;
+    const JOINED_SNAPSHOT_INTERVAL_MS = 30 * 60000;
+    const INACTIVE_PROBE_INTERVAL_MS = 30 * 60000;
+    const RISK_COOLDOWN_MS = 12 * 60 * 60000;
+    const POOL_BACKOFF_STEPS_MS = [5, 15, 30].map((m) => m * 60000);
+    const POOL_EMPTY_BACKOFF_MS = [20, 30, 60].map((m) => m * 60000);
+    const POOL_429_BACKOFF_MS = 60000;
 
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const logInfo = (msg) => typeof ctx.log === 'function' && ctx.log('info', msg);
@@ -270,8 +270,8 @@ module.exports = defineMelunePlugin({
     }
 
     function formatRiskRemaining(untilTs) {
-      const remMs = Math.max(60_000, Number(untilTs || 0) - Date.now());
-      const totalMins = Math.ceil(remMs / 60_000);
+      const remMs = Math.max(60000, Number(untilTs || 0) - Date.now());
+      const totalMins = Math.ceil(remMs / 60000);
       const hours = Math.floor(totalMins / 60);
       const mins = totalMins % 60;
       const clock = formatClockAt(untilTs);
@@ -326,7 +326,7 @@ module.exports = defineMelunePlugin({
 
     function poolWaitMinutes() {
       const rem = Math.max(poolBackoff.nextAttemptAt, pool429Until) - Date.now();
-      return Math.max(1, Math.ceil(rem / 60_000));
+      return Math.max(1, Math.ceil(rem / 60000));
     }
 
     function markPoolUp() {
@@ -962,10 +962,11 @@ module.exports = defineMelunePlugin({
         }
 
         const uid = String(acc.userid);
+        const accounts = typeof ctx.kugou.listAccounts === 'function' ? ctx.kugou.listAccounts() : [];
         resetViewStateForUser(uid);
         const riskBlock = getActiveRiskBlock(uid);
 
-        if (!running && !riskBlock && Date.now() - lastPanelFetchAt > 40_000) {
+        if (!running && !riskBlock && Date.now() - lastPanelFetchAt > 40000) {
           lastPanelFetchAt = Date.now();
           void enqueueFlow('panel_open', {
             force: true,
@@ -975,14 +976,15 @@ module.exports = defineMelunePlugin({
         }
 
         const total = (state.period && state.period.totalMembers) || TARGET_MEMBERS;
+        const accountPrefix = (acc.nickname || `UID ${uid}`) + (accounts.length > 1 ? `（共 ${accounts.length} 号）` : '');
         const timeRange =
           state.period && state.period.startTime && state.period.endTime
-            ? `${state.period.startTime} ~ ${state.period.endTime}`
+            ? `${accountPrefix} · ${state.period.startTime} ~ ${state.period.endTime}`
             : state.period && state.period.endTime
-              ? `活动截止 ${state.period.endTime}`
+              ? `${accountPrefix} · 活动截止 ${state.period.endTime}`
               : riskBlock
-                ? `该账号后台组队冷却中（${formatRiskRemaining(riskBlock.until)}）`
-                : '正在同步本期活动时间…';
+                ? `${accountPrefix} · 后台组队冷却中（${formatRiskRemaining(riskBlock.until)}）`
+                : `${accountPrefix} · 正在同步本期活动时间…`;
 
         const createdSummary = state.created
           ? `${state.created.memberCount}/${total} 人${state.created.vipDesc ? ` · ${state.created.vipDesc}` : ''}`

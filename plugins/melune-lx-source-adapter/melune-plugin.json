@@ -1,0 +1,37 @@
+{
+  "protocol": "melune-ext/v1",
+  "schemaVersion": 2,
+  "v2Capabilities": [
+    "audio.resolver",
+    "audio.diagnostics",
+    "lyrics.provider",
+    "search.provider"
+  ],
+  "id": "melune-lx-source-adapter",
+  "name": "自定音源",
+  "version": "2.1.0",
+  "platforms": [
+    "android",
+    "ios",
+    "desktop"
+  ],
+  "author": "Hayden Xue (@HaydenXue)",
+  "license": "MIT",
+  "category": "audio",
+  "icon": "code",
+  "featured": false,
+  "presentation": "page",
+  "entrySurface": "library",
+  "tagline": "纯空壳通用适配层 v2.1 · 兼容 LX v2 / MusicFree / HTTP API · 音轨 / 搜索 / 歌词三适配 · 零内置源",
+  "description": "纯空壳扩展运行时 v2.1.0（全面适配 MELUNE v3）：不内置、不分发任何第三方脚本或音频接口。支持 LX-Music v2、MusicFree JS 插件沙箱与通用 HTTP 自定义 API JSON 规则导入；新增全局搜索提供器（ctx.registerSearchProvider）、候选源精准命名、多行脚本粘贴框，完整保留纯 JS RFC 1950/1951 zlib 解压、防盗链 headers 透传与逐字歌词直出（ctx.registerLyricProvider）。",
+  "entry": "index.js",
+  "sha256": "4e21c0374e1cb00a53d9e02c46952e30371ebc0cdad5262cdb99f46fb578c070",
+  "minAppVersion": "2.9.0-beta.3",
+  "homepage": "https://github.com/xhd796626-cloud/music-ext-lab/tree/main/plugins/melune-lx-source-adapter",
+  "permissions": [
+    "network",
+    "storage",
+    "audio.resolver",
+    "ui.panel"
+  ]
+}
